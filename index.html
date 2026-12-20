@@ -596,6 +596,30 @@
     table.ac-table tbody tr:hover { background: var(--accent-soft); }
     .ac-code { font-weight: 700; color: var(--accent-text); white-space: nowrap; }
     .ac-scope { font-size: 0.74rem; color: var(--muted); white-space: nowrap; }
+    .sidebar-tools {
+      display: none;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .sidebar-tools-title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .sidebar-tools-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .sidebar-tools-grid button {
+      font-size: 0.78rem;
+      padding: 7px 8px;
+      text-align: center;
+    }
     @media (max-width: 768px) {
       .sidebar {
         position: fixed;
@@ -620,6 +644,16 @@
       }
       .app-shell:not(.sidebar-collapsed) .sidebar-backdrop { display: block; }
     }
+    @media (max-width: 640px) {
+      .topbar { flex-wrap: nowrap; }
+      .brand { min-width: 0; gap: 6px; font-size: 0.96rem; }
+      .brand .status-pill { display: none; }
+      .actions { flex-wrap: nowrap; gap: 5px; }
+      .actions .hide-mobile { display: none; }
+      .actions button { padding: 5px 9px; font-size: 0.78rem; white-space: nowrap; }
+      .hide-mobile-label { display: none; }
+      .sidebar-tools { display: block; }
+    }
     @media (max-width: 600px) {
       td.attr-col { width: 46%; }
       td.val-col { width: 54%; }
@@ -639,12 +673,12 @@
           <span id="semStatus" class="status-pill" title="In-browser semantic search status">Lexical 0ms</span>
         </div>
         <div class="actions">
-          <button id="addFactBtn" class="primary">+ Add Fact</button>
-          <button id="acronymsBtn">Acronyms</button>
-          <button id="aliasesBtn">Aliases</button>
+          <button id="addFactBtn" class="primary">+ Add<span class="hide-mobile-label"> Fact</span></button>
+          <button id="acronymsBtn" class="hide-mobile">Acronyms</button>
+          <button id="aliasesBtn" class="hide-mobile">Aliases</button>
           <button id="syncBtn">Sync</button>
-          <button id="settingsBtn">Settings</button>
-          <button id="themeBtn" title="Toggle Dark/Light">Theme</button>
+          <button id="settingsBtn" class="hide-mobile">Settings</button>
+          <button id="themeBtn" class="hide-mobile" title="Toggle Dark/Light">Theme</button>
         </div>
       </div>
       <div class="search-wrap">
@@ -667,6 +701,15 @@
         <button id="filterModeExclude" type="button">Exclude</button>
       </div>
       <div id="pillsContainer" class="pills-section"></div>
+      <div class="sidebar-tools">
+        <div class="sidebar-tools-title">Tools</div>
+        <div class="sidebar-tools-grid">
+          <button id="sbAcronymsBtn" type="button">Acronyms</button>
+          <button id="sbAliasesBtn" type="button">Aliases</button>
+          <button id="sbSettingsBtn" type="button">Settings</button>
+          <button id="sbThemeBtn" type="button">Theme</button>
+        </div>
+      </div>
     </aside>
     <main>
       <div class="meta-bar">
@@ -2036,6 +2079,33 @@
     $("alSearchInput").addEventListener("input", renderAliasesList);
     $("alCancel").onclick = () => $("aliasEditModal").classList.remove("open");
 
+    async function persistAliasesLocally() {
+      const cached = await idbGet("meta", "payload");
+      if (cached && typeof cached === "object") {
+        cached.aliases = state.aliases.map((g) => ({
+          Group_Terms: g.raw,
+          Scope_L1: g.scope
+        }));
+        await idbSet("meta", "payload", cached);
+      }
+    }
+
+    $("sbAcronymsBtn").onclick = () => {
+      setSidebarCollapsed(true);
+      openAcronymsListModal();
+    };
+    $("sbAliasesBtn").onclick = () => {
+      setSidebarCollapsed(true);
+      openAliasesListModal();
+    };
+    $("sbSettingsBtn").onclick = () => {
+      setSidebarCollapsed(true);
+      openSettings();
+    };
+    $("sbThemeBtn").onclick = () => {
+      $("themeBtn").click();
+    };
+
     $("alSave").onclick = async () => {
       const raw = $("alTerms").value.trim();
       const parts = raw.split(",").map((t) => t.trim()).filter(Boolean);
@@ -2043,38 +2113,78 @@
         toast("Enter at least 2 comma-separated terms");
         return;
       }
+      const newRaw = parts.join(", ");
+      const newScope = $("alScope").value.trim();
+      const prevEditing = state.editingAlias;
+      const oldTerms = prevEditing ? prevEditing.raw : "";
+      const oldScope = prevEditing ? prevEditing.scope : "";
+
+      // Optimistically update in-memory + IndexedDB so search uses it immediately
+      const newEntry = { raw: newRaw, terms: parts, scope: newScope };
+      if (prevEditing) {
+        const idx = state.aliases.findIndex(
+          (g) => g.raw.toLowerCase() === oldTerms.toLowerCase() && g.scope.toLowerCase() === oldScope.toLowerCase()
+        );
+        if (idx >= 0) state.aliases[idx] = newEntry;
+        else state.aliases.push(newEntry);
+      } else {
+        state.aliases.push(newEntry);
+      }
+      queryVecCache = { q: "", vec: null };
+      $("aliasEditModal").classList.remove("open");
+      renderAliasesList();
+      renderResults();
+      await persistAliasesLocally();
+      toast("Alias active — saving to Sheet...");
+
       const btn = $("alSave");
       btn.disabled = true;
       try {
         await postAction({
           action: "upsert_alias",
-          Group_Terms: parts.join(", "),
-          Scope_L1: $("alScope").value.trim(),
-          oldTerms: state.editingAlias ? state.editingAlias.raw : "",
-          oldScope: state.editingAlias ? state.editingAlias.scope : ""
+          Group_Terms: newRaw,
+          Scope_L1: newScope,
+          oldTerms,
+          oldScope
         });
-        $("aliasEditModal").classList.remove("open");
-        toast("Alias group saved");
-        await syncFromBackend();
-      } catch (e) { toast("Error: " + e.message); }
-      finally { btn.disabled = false; }
+        toast("Alias saved & synced");
+      } catch (e) {
+        toast("Alias active locally (sync failed: " + e.message + ")");
+      } finally {
+        btn.disabled = false;
+      }
     };
 
     $("alDeleteBtn").onclick = async () => {
       if (!state.editingAlias) return;
+      const targetTerms = state.editingAlias.raw;
+      const targetScope = state.editingAlias.scope;
+
+      // Optimistically remove from memory + IndexedDB
+      state.aliases = state.aliases.filter(
+        (g) => !(g.raw.toLowerCase() === targetTerms.toLowerCase() && g.scope.toLowerCase() === targetScope.toLowerCase())
+      );
+      queryVecCache = { q: "", vec: null };
+      $("aliasEditModal").classList.remove("open");
+      renderAliasesList();
+      renderResults();
+      await persistAliasesLocally();
+      toast("Alias removed — updating Sheet...");
+
       const btn = $("alDeleteBtn");
       btn.disabled = true;
       try {
         await postAction({
           action: "delete_alias",
-          Group_Terms: state.editingAlias.raw,
-          Scope_L1: state.editingAlias.scope
+          Group_Terms: targetTerms,
+          Scope_L1: targetScope
         });
-        $("aliasEditModal").classList.remove("open");
-        toast("Alias group deleted");
-        await syncFromBackend();
-      } catch (e) { toast("Error: " + e.message); }
-      finally { btn.disabled = false; }
+        toast("Alias deleted & synced");
+      } catch (e) {
+        toast("Removed locally (sync failed: " + e.message + ")");
+      } finally {
+        btn.disabled = false;
+      }
     };
 
     // Init
