@@ -38,6 +38,7 @@ function doGet(e) {
     const taxonomy = readSheetObjects(ss, "Taxonomy");
     const branchNotes = readSheetObjects(ss, "BranchNotes");
     const acronyms = readSheetObjects(ss, "Acronyms");
+    const aliases = readAliases_(ss);
     const csvResult = readAllNotesFiles();
 
     return jsonResponse({
@@ -46,6 +47,7 @@ function doGet(e) {
       taxonomy: taxonomy,
       branchNotes: branchNotes,
       acronyms: acronyms,
+      aliases: aliases,
       facts: csvResult.facts,
       files: csvResult.files
     });
@@ -75,6 +77,12 @@ function doPost(e) {
     }
     if (action === "upsert_acronym") {
       return jsonResponse(handleUpsertAcronym(body));
+    }
+    if (action === "upsert_alias") {
+      return jsonResponse(handleUpsertAlias(body));
+    }
+    if (action === "delete_alias") {
+      return jsonResponse(handleDeleteAlias(body));
     }
 
     return jsonResponse({ ok: false, error: "Unknown action: " + action });
@@ -352,4 +360,76 @@ function handleUpsertAcronym(body) {
   }
   sheet.appendRow([code, expansion, scope]);
   return { ok: true, message: "Acronym added" };
+}
+
+function readAliases_(ss) {
+  const sheet = ss.getSheetByName("Aliases");
+  if (!sheet) return [];
+  const vals = sheet.getDataRange().getValues();
+  if (vals.length < 2) return [];
+  const headers = vals[0].map(function (h) { return String(h || "").trim(); });
+  const termsIdx = headers.indexOf("Group_Terms");
+  const scopeIdx = headers.indexOf("Scope_L1");
+  if (termsIdx === -1) return [];
+  const out = [];
+  for (let i = 1; i < vals.length; i++) {
+    const terms = String(vals[i][termsIdx] || "").trim();
+    if (!terms) continue;
+    out.push({
+      Group_Terms: terms,
+      Scope_L1: scopeIdx !== -1 ? String(vals[i][scopeIdx] || "").trim() : ""
+    });
+  }
+  return out;
+}
+
+function handleUpsertAlias(body) {
+  const ss = SpreadsheetApp.openById(MASTER_SHEET_ID);
+  const newTerms = String(body.Group_Terms || "").trim();
+  const newScope = String(body.Scope_L1 || "").trim();
+  if (!newTerms) return { ok: false, error: "Group_Terms is required" };
+
+  let sheet = ss.getSheetByName("Aliases");
+  if (!sheet) {
+    sheet = ss.insertSheet("Aliases");
+    sheet.appendRow(["Group_Terms", "Scope_L1"]);
+  }
+
+  const oldTerms = String(body.oldTerms || "").trim().toLowerCase();
+  const oldScope = String(body.oldScope || "").trim().toLowerCase();
+  const vals = sheet.getDataRange().getValues();
+  let updated = false;
+
+  if (oldTerms) {
+    for (let i = 1; i < vals.length; i++) {
+      const rt = String(vals[i][0] || "").trim().toLowerCase();
+      const rs = String(vals[i][1] || "").trim().toLowerCase();
+      if (rt === oldTerms && rs === oldScope) {
+        sheet.getRange(i + 1, 1, 1, 2).setValues([[newTerms, newScope]]);
+        updated = true;
+        break;
+      }
+    }
+  }
+  if (!updated) sheet.appendRow([newTerms, newScope]);
+  return { ok: true, message: updated ? "Alias group updated" : "Alias group added" };
+}
+
+function handleDeleteAlias(body) {
+  const ss = SpreadsheetApp.openById(MASTER_SHEET_ID);
+  const targetTerms = String(body.Group_Terms || "").trim().toLowerCase();
+  const targetScope = String(body.Scope_L1 || "").trim().toLowerCase();
+  const sheet = ss.getSheetByName("Aliases");
+  if (sheet) {
+    const vals = sheet.getDataRange().getValues();
+    for (let i = 1; i < vals.length; i++) {
+      const rt = String(vals[i][0] || "").trim().toLowerCase();
+      const rs = String(vals[i][1] || "").trim().toLowerCase();
+      if (rt === targetTerms && rs === targetScope) {
+        sheet.deleteRow(i + 1);
+        break;
+      }
+    }
+  }
+  return { ok: true, message: "Alias group deleted" };
 }

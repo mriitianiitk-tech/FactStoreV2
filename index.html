@@ -527,6 +527,75 @@
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    .modal.modal-wide { max-width: 580px; }
+    .modal-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .modal-head-row h3 { margin: 0; }
+    .ac-controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ac-controls input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.86rem;
+    }
+    .ac-controls select {
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.82rem;
+      max-width: 150px;
+    }
+    .ac-list-wrap {
+      max-height: 55vh;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table.ac-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    table.ac-table th {
+      position: sticky;
+      top: 0;
+      text-align: left;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--surface-alt);
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    table.ac-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    table.ac-table tr:last-child td { border-bottom: none; }
+    table.ac-table tbody tr { cursor: pointer; transition: background 0.1s; }
+    table.ac-table tbody tr:hover { background: var(--accent-soft); }
+    .ac-code { font-weight: 700; color: var(--accent-text); white-space: nowrap; }
+    .ac-scope { font-size: 0.74rem; color: var(--muted); white-space: nowrap; }
     @media (max-width: 768px) {
       .sidebar {
         position: fixed;
@@ -571,13 +640,16 @@
         </div>
         <div class="actions">
           <button id="addFactBtn" class="primary">+ Add Fact</button>
+          <button id="acronymsBtn">Acronyms</button>
+          <button id="aliasesBtn">Aliases</button>
           <button id="syncBtn">Sync</button>
           <button id="settingsBtn">Settings</button>
           <button id="themeBtn" title="Toggle Dark/Light">Theme</button>
         </div>
       </div>
       <div class="search-wrap">
-        <input id="searchInput" type="search" placeholder="Spotlight search facts, tags, acronyms, or MSOP notes... (/)" autocomplete="off" />
+        <input id="searchInput" type="search" placeholder='Search facts (AND, OR, NOT, -term, "phrase")... (/)' autocomplete="off" />
+        <button id="matchModeBtn" class="mode-btn active" title="Toggle Whole Word vs. Partial match">Word</button>
         <button id="modeBtn" class="mode-btn active" title="Cycle search mode: Hybrid / Semantic / Exact">Hybrid</button>
       </div>
     </div>
@@ -699,6 +771,81 @@
     </div>
   </div>
 
+  <!-- Abbreviations List Modal -->
+  <div id="acronymsListModal" class="modal-backdrop">
+    <div class="modal modal-wide">
+      <div class="modal-head-row">
+        <h3>Abbreviations (<span id="acListCount">0</span>)</h3>
+        <div style="display:flex; gap:6px;">
+          <button id="acListAddBtn" class="small primary" type="button">+ Add</button>
+          <button id="acListClose" class="small" type="button">Close</button>
+        </div>
+      </div>
+      <div class="ac-controls">
+        <input id="acSearchInput" type="search" placeholder="Search code, expansion, or scope..." autocomplete="off" />
+        <select id="acScopeFilter" aria-label="Filter by scope">
+          <option value="">All Scopes</option>
+        </select>
+      </div>
+      <div class="ac-list-wrap">
+        <table class="ac-table">
+          <thead><tr><th>Code</th><th>Expansion</th><th>Scope</th></tr></thead>
+          <tbody id="acListBody"></tbody>
+        </table>
+      </div>
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:8px;">
+        Tap any abbreviation to search matching facts.
+      </div>
+    </div>
+  </div>
+
+  <!-- Aliases List Modal -->
+  <div id="aliasesListModal" class="modal-backdrop">
+    <div class="modal modal-wide">
+      <div class="modal-head-row">
+        <h3>Aliases / Synonyms (<span id="alListCount">0</span>)</h3>
+        <div style="display:flex; gap:6px;">
+          <button id="alListAddBtn" class="small primary" type="button">+ Add</button>
+          <button id="alListClose" class="small" type="button">Close</button>
+        </div>
+      </div>
+      <div class="ac-controls">
+        <input id="alSearchInput" type="search" placeholder="Search any term or scope..." autocomplete="off" />
+      </div>
+      <div class="ac-list-wrap">
+        <table class="ac-table">
+          <thead><tr><th>Synonym Group (comma-separated)</th><th>Scope</th></tr></thead>
+          <tbody id="alListBody"></tbody>
+        </table>
+      </div>
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:8px;">
+        Tap a row to edit or delete. Searching any term in a group also matches all other terms in that group.
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Alias Modal -->
+  <div id="aliasEditModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="alEditTitle">Add Alias Group</h3>
+      <div class="field">
+        <label>Terms (comma-separated, two-way match)</label>
+        <textarea id="alTerms" rows="3" placeholder="e.g. Cinema Hall, Theatre, Auditorium, Movie Hall"></textarea>
+      </div>
+      <div class="field">
+        <label>Scope L1 (optional — leave blank for Global)</label>
+        <input id="alScope" list="dlL1" placeholder="e.g. BLW, WAG-9, WAP-7" />
+      </div>
+      <div class="modal-actions" style="justify-content:space-between;">
+        <button id="alDeleteBtn" type="button" style="color:var(--danger); border-color:var(--danger); display:none;">Delete</button>
+        <div style="display:flex; gap:8px; margin-left:auto;">
+          <button id="alCancel" type="button">Cancel</button>
+          <button id="alSave" class="primary" type="button">Save Alias</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script type="module">
@@ -749,6 +896,8 @@
       branchNotes: [],
       branchNotesMap: new Map(),
       acronyms: [],
+      aliases: [], // [{ terms: ["Cinema Hall", "Theatre"], raw: "...", scope: "BLW" }]
+      editingAlias: null,
       rawFacts: [],
       groupedFacts: [], // deduplicated & timeline-grouped active rows
       files: [],
@@ -758,6 +907,9 @@
       filterMode: "include", // include | exclude
       query: "",
       searchMode: "hybrid", // hybrid | semantic | exact
+      matchMode: localStorage.getItem("fs_match_mode") || "word", // word | partial
+      renderLimit: 200,
+      lastRenderSig: "",
       semThresholdPct: Number(localStorage.getItem("fs_sem_threshold") ?? 35),
       expandedRows: new Set(),
       embedder: null,
@@ -825,6 +977,19 @@
             code: String(a.Code).trim(),
             expansion: String(a.Expansion).trim(),
             scope: String(a.Scope_L1 || "").trim()
+          });
+        }
+      }
+
+      state.aliases = [];
+      for (const al of (data.aliases || [])) {
+        const raw = String(al.Group_Terms || "").trim();
+        const terms = raw.split(",").map((t) => t.trim()).filter(Boolean);
+        if (terms.length >= 2) {
+          state.aliases.push({
+            raw,
+            terms,
+            scope: String(al.Scope_L1 || "").trim()
           });
         }
       }
@@ -985,15 +1150,176 @@
       updateFilterToggleLabel();
     }
 
-    function highlightText(text, tokens) {
+    function escapeRegex(s) {
+      return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function makeTermRegex(term, wholeWord) {
+      const esc = escapeRegex(term);
+      return wholeWord
+        ? new RegExp(`(?<![A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`, "i")
+        : new RegExp(esc, "i");
+    }
+
+    function quoteMultiWordAliases(q) {
+      const mwTerms = Array.from(new Set(
+        state.aliases.flatMap((g) => g.terms.filter((t) => /\s/.test(t)))
+      )).sort((a, b) => b.length - a.length);
+      if (!mwTerms.length) return q;
+
+      const parts = q.split(/("[^"]*")/g);
+      const phraseRx = new RegExp(`(?<![A-Za-z0-9_])(${mwTerms.map(escapeRegex).join("|")})(?![A-Za-z0-9_])`, "gi");
+      return parts.map((part, i) => (i % 2 === 1 ? part : part.replace(phraseRx, '"$1"'))).join("");
+    }
+
+    function tokenizeQuery(q) {
+      const rewritten = quoteMultiWordAliases(q);
+      const tokens = [];
+      const rx = /\(|\)|-"([^"]+)"|"([^"]+)"|[^\s()]+/g;
+      let m;
+      while ((m = rx.exec(rewritten)) !== null) {
+        const raw = m[0];
+        if (raw === "(") tokens.push({ type: "LPAREN" });
+        else if (raw === ")") tokens.push({ type: "RPAREN" });
+        else if (m[1] !== undefined) {
+          tokens.push({ type: "NOT" });
+          tokens.push({ type: "TERM", value: m[1], quoted: true });
+        } else if (m[2] !== undefined) tokens.push({ type: "TERM", value: m[2], quoted: true });
+        else if (/^(AND|&&)$/i.test(raw)) tokens.push({ type: "AND" });
+        else if (/^(OR|\|\|)$/i.test(raw)) tokens.push({ type: "OR" });
+        else if (/^(NOT|!)$/i.test(raw)) tokens.push({ type: "NOT" });
+        else if (raw.startsWith("-") && raw.length > 1) {
+          tokens.push({ type: "NOT" });
+          tokens.push({ type: "TERM", value: raw.slice(1), quoted: false });
+        } else {
+          tokens.push({ type: "TERM", value: raw, quoted: false });
+        }
+      }
+      return tokens;
+    }
+
+    function parseBooleanQuery(q) {
+      const tokens = tokenizeQuery(q);
+      let pos = 0;
+      const peek = () => tokens[pos];
+      const consume = () => tokens[pos++];
+
+      function parseOr() {
+        let node = parseAnd();
+        while (peek() && peek().type === "OR") {
+          consume();
+          const right = parseAnd();
+          if (right) node = node ? { type: "OR", left: node, right } : right;
+        }
+        return node;
+      }
+
+      function parseAnd() {
+        let node = parseNot();
+        while (peek() && peek().type !== "OR" && peek().type !== "RPAREN") {
+          if (peek().type === "AND") consume();
+          const right = parseNot();
+          if (right) node = node ? { type: "AND", left: node, right } : right;
+          else break;
+        }
+        return node;
+      }
+
+      function parseNot() {
+        if (peek() && peek().type === "NOT") {
+          consume();
+          const operand = parseNot();
+          return operand ? { type: "NOT", operand } : null;
+        }
+        return parsePrimary();
+      }
+
+      function parsePrimary() {
+        const t = peek();
+        if (!t) return null;
+        if (t.type === "LPAREN") {
+          consume();
+          const node = parseOr();
+          if (peek() && peek().type === "RPAREN") consume();
+          return node;
+        }
+        if (t.type === "TERM") {
+          consume();
+          return { type: "TERM", value: t.value, quoted: t.quoted };
+        }
+        consume();
+        return null;
+      }
+
+      const ast = parseOr();
+      const hasBooleanOps = tokens.some(
+        (t) => t.type === "OR" || t.type === "NOT" || t.type === "LPAREN" || t.type === "AND"
+      );
+      const posTerms = [];
+      function collectPos(node, negated = false) {
+        if (!node) return;
+        if (node.type === "TERM" && !negated) posTerms.push(node.value);
+        else if (node.type === "NOT") collectPos(node.operand, !negated);
+        else {
+          collectPos(node.left, negated);
+          collectPos(node.right, negated);
+        }
+      }
+      collectPos(ast);
+      return { ast, hasBooleanOps, posTerms };
+    }
+
+    function evalBooleanAst(node, matchFn) {
+      if (!node) return true;
+      if (node.type === "TERM") return matchFn(node.value);
+      if (node.type === "NOT") return !evalBooleanAst(node.operand, matchFn);
+      if (node.type === "AND") return evalBooleanAst(node.left, matchFn) && evalBooleanAst(node.right, matchFn);
+      if (node.type === "OR") return evalBooleanAst(node.left, matchFn) || evalBooleanAst(node.right, matchFn);
+      return true;
+    }
+
+    function getSynonymVariants(term, scopeL1 = "") {
+      const termLow = String(term || "").trim().toLowerCase();
+      const scopeLow = String(scopeL1 || "").trim().toLowerCase();
+      const variants = new Set([term]);
+      if (!termLow) return Array.from(variants);
+
+      for (const g of state.aliases) {
+        if (scopeLow && g.scope && g.scope.toLowerCase() !== scopeLow) continue;
+        if (g.terms.some((t) => t.toLowerCase() === termLow)) {
+          for (const t of g.terms) variants.add(t);
+        }
+      }
+      return Array.from(variants);
+    }
+
+    function termMatchesFact(f, term, wholeWord) {
+      const scopeLow = String(f.L1 || "").trim().toLowerCase();
+      const variants = getSynonymVariants(term, scopeLow);
+
+      for (const v of variants) {
+        if (makeTermRegex(v, wholeWord).test(f._searchExpanded)) return true;
+        const vLow = v.toLowerCase();
+        for (const a of state.acronyms) {
+          if (a.code.toLowerCase() !== vLow) continue;
+          if (a.scope && a.scope.toLowerCase() !== scopeLow) continue;
+          if (makeTermRegex(a.expansion, wholeWord).test(f._searchExpanded)) return true;
+        }
+      }
+      return false;
+    }
+
+    function highlightText(text, tokens, wholeWord = state.matchMode === "word") {
       let html = escapeHtml(text);
       if (!tokens.length) return html;
       const escaped = Array.from(new Set(tokens.filter((t) => t.length >= 2)))
         .sort((a, b) => b.length - a.length)
-        .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        .map((t) => escapeRegex(t));
       if (!escaped.length) return html;
-      const rx = new RegExp(`(${escaped.join("|")})`, "gi");
-      return html.replace(rx, "<mark>$1</mark>");
+      const pattern = wholeWord
+        ? `(?<![A-Za-z0-9_])(${escaped.join("|")})(?![A-Za-z0-9_])`
+        : `(${escaped.join("|")})`;
+      return html.replace(new RegExp(pattern, "gi"), "<mark>$1</mark>");
     }
 
     function cosineSim(a, b) {
@@ -1026,13 +1352,22 @@
       }
 
       const rawQ = state.query.trim();
-      const expandedQ = rawQ ? expandAcronyms(rawQ, state.sel.L1).toLowerCase() : "";
-      const rawTokens = rawQ ? rawQ.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const wholeWord = state.matchMode === "word";
+      const parsed = rawQ ? parseBooleanQuery(rawQ) : { ast: null, hasBooleanOps: false, posTerms: [] };
+      const cleanSemanticQ = Array.from(new Set(parsed.posTerms.flatMap((t) => getSynonymVariants(t, state.sel.L1)))).join(" ") || rawQ;
+      const expandedQ = rawQ ? expandAcronyms(cleanSemanticQ, state.sel.L1).toLowerCase() : "";
       const expTokens = expandedQ ? Array.from(new Set(expandedQ.split(/\s+/).filter((t) => t.length >= 2))) : [];
+
+      const aliasHighlightTerms = [];
+      for (const t of parsed.posTerms) {
+        for (const v of getSynonymVariants(t, state.sel.L1)) {
+          if (v.length >= 2) aliasHighlightTerms.push(v);
+        }
+      }
       const highlightTokens = state.searchMode === "semantic"
         ? []
         : Array.from(new Set([
-            ...rawTokens.filter((t) => t.length >= 2),
+            ...aliasHighlightTerms,
             ...expTokens.filter((t) => !STOPWORDS.has(t))
           ]));
 
@@ -1041,7 +1376,7 @@
         scored = list.map((f) => ({ f, score: 1, noteMatched: false, branchNoteMatched: false }));
       } else {
         let qVec = null;
-        const usesSemantic = state.searchMode === "hybrid" || state.searchMode === "semantic";
+        const usesSemantic = (state.searchMode === "hybrid" && !parsed.hasBooleanOps) || state.searchMode === "semantic";
         if (usesSemantic && state.embedder && state.aiState === "ready") {
           if (queryVecCache.q === expandedQ) {
             qVec = queryVecCache.vec;
@@ -1068,29 +1403,15 @@
 
         for (const f of list) {
           let lex = 0;
-          const attrLow = f.Attribute.toLowerCase();
-          const valLow = f.Value.toLowerCase();
-          const noteLow = f.Note.toLowerCase();
-          const bnLow = f._branchNote.toLowerCase();
 
           if (state.searchMode !== "semantic") {
-            let matchedRaw = 0;
-            for (const t of rawTokens) {
-              if (f._searchExpanded.includes(t)) matchedRaw++;
-            }
-            const allRawMatch = matchedRaw === rawTokens.length;
-
-            if (attrLow.includes(rawQ.toLowerCase())) lex += 1.0;
-            else if (valLow.includes(rawQ.toLowerCase())) lex += 0.9;
-            else if (allRawMatch) lex += 0.75;
-            else if (matchedRaw > 0) lex += 0.4 * (matchedRaw / rawTokens.length);
-            else {
-              // Check acronym-expanded token overlap
-              let expHits = 0;
-              for (const t of expTokens) {
-                if (f._searchExpanded.includes(t)) expHits++;
-              }
-              if (expHits > 0) lex += 0.55 * (expHits / expTokens.length);
+            const astMatch = parsed.ast
+              ? evalBooleanAst(parsed.ast, (term) => termMatchesFact(f, term, wholeWord))
+              : false;
+            if (astMatch) {
+              lex = 0.75;
+              if (parsed.posTerms.some((t) => makeTermRegex(t, wholeWord).test(f.Attribute))) lex += 0.25;
+              else if (parsed.posTerms.some((t) => makeTermRegex(t, wholeWord).test(f.Value))) lex += 0.15;
             }
           }
 
@@ -1107,7 +1428,7 @@
           if (state.searchMode === "semantic") {
             isMatch = sem >= semThresh;
             finalScore = sem;
-          } else if (state.searchMode === "hybrid" && qVec) {
+          } else if (state.searchMode === "hybrid" && qVec && !parsed.hasBooleanOps) {
             isMatch = lex >= 0.25 || sem >= semThresh;
             finalScore = (lex * 0.6) + (semGated * 1.4);
           } else {
@@ -1116,27 +1437,41 @@
           }
 
           if (isMatch) {
-            const noteMatched = Boolean(f.Note && highlightTokens.some((t) => noteLow.includes(t)));
-            const branchNoteMatched = Boolean(f._branchNote && highlightTokens.some((t) => bnLow.includes(t)));
+            const noteMatched = Boolean(f.Note && highlightTokens.some((t) => makeTermRegex(t, wholeWord).test(f.Note)));
+            const branchNoteMatched = Boolean(f._branchNote && highlightTokens.some((t) => makeTermRegex(t, wholeWord).test(f._branchNote)));
             scored.push({ f, score: finalScore, sem, noteMatched, branchNoteMatched });
           }
         }
         scored.sort((a, b) => b.score - a.score);
       }
 
-      const modeLabel = state.searchMode === "semantic" ? " (Semantic)" : state.searchMode === "exact" ? " (Exact)" : "";
-      $("countInfo").textContent = `${scored.length} fact${scored.length === 1 ? "" : "s"}${rawQ ? ` matching "${rawQ}"${modeLabel}` : ""}`;
+      const modeBits = [];
+      if (state.searchMode === "semantic") modeBits.push("Semantic");
+      else if (state.searchMode === "exact") modeBits.push("Exact");
+      if (state.searchMode !== "semantic") modeBits.push(wholeWord ? "Word" : "Partial");
+      const modeLabel = modeBits.length ? ` (${modeBits.join(" · ")})` : "";
+      const PAGE_SIZE = 200;
+      const sig = `${rawQ}|${state.searchMode}|${state.matchMode}|${JSON.stringify(state.sel)}|${["L1","L2","L3","L4"].map((l) => Array.from(state.excl[l]).sort().join(",")).join(";")}`;
+      if (sig !== state.lastRenderSig) {
+        state.lastRenderSig = sig;
+        state.renderLimit = PAGE_SIZE;
+      }
+
+      const visibleScored = scored.slice(0, state.renderLimit);
+      const shownPrefix = visibleScored.length < scored.length
+        ? `Showing ${visibleScored.length} of ${scored.length}`
+        : `${scored.length}`;
+      $("countInfo").textContent = `${shownPrefix} fact${scored.length === 1 ? "" : "s"}${rawQ ? ` matching "${rawQ}"${modeLabel}` : ""}`;
 
       if (scored.length === 0) {
         container.innerHTML = state.groupedFacts.length === 0
           ? `<div class="empty-state"><strong>No facts cached yet.</strong><br/>Tap <b>Settings</b> to enter your PIN (sync URL is pre-filled), then tap <b>Sync</b>.</div>`
-          : `<div class="empty-state">No matching facts found. Try clearing a tag filter or switching search mode.</div>`;
+          : `<div class="empty-state">No matching facts found. Try switching to <b>Partial</b> match or clearing a filter.</div>`;
         return;
       }
 
-      // Group displayed rows by branch (preserving top relevance order when searching)
       const branchGroups = new Map();
-      for (const item of scored) {
+      for (const item of visibleScored) {
         const bk = item.f._branchKey;
         if (!branchGroups.has(bk)) {
           branchGroups.set(bk, {
@@ -1160,7 +1495,7 @@
         const header = document.createElement("div");
         header.className = "branch-header";
         header.innerHTML = `
-          <div class="breadcrumb">${pathParts.map((p) => highlightText(p, highlightTokens)).join('<span class="sep">›</span>')}</div>
+          <div class="breadcrumb">${pathParts.map((p) => highlightText(p, highlightTokens, wholeWord)).join('<span class="sep">›</span>')}</div>
           <button class="small edit-bn-btn">${grp.branchNoteObj ? "Edit Branch Note" : "+ Branch Note"}</button>
         `;
         header.querySelector(".edit-bn-btn").onclick = () => openBranchNoteModal(grp);
@@ -1175,7 +1510,7 @@
               <span>Conditions &amp; Branch Note${grp.branchNoteMatched ? " (Matched in search)" : ""}</span>
               <span style="font-size:0.72rem; opacity:0.75;">Tap to toggle</span>
             </summary>
-            <div class="branch-note-body">${highlightText(grp.branchNoteObj.Branch_Note, highlightTokens)}</div>
+            <div class="branch-note-body">${highlightText(grp.branchNoteObj.Branch_Note, highlightTokens, wholeWord)}</div>
             ${grp.branchNoteObj.Source ? `<div class="branch-note-src">Source: ${escapeHtml(grp.branchNoteObj.Source)} ${grp.branchNoteObj.Updated_At ? `(${escapeHtml(formatDateDMY(grp.branchNoteObj.Updated_At))})` : ""}</div>` : ""}
           `;
           card.appendChild(det);
@@ -1200,11 +1535,11 @@
           }
 
           tr.innerHTML = `
-            <td class="attr-col">${highlightText(f.Attribute, highlightTokens)}</td>
+            <td class="attr-col">${highlightText(f.Attribute, highlightTokens, wholeWord)}</td>
             <td class="val-col">
-              <div class="val-main">${highlightText(f.Value, highlightTokens)}</div>
+              <div class="val-main">${highlightText(f.Value, highlightTokens, wholeWord)}</div>
               ${metaParts.length ? `<div class="row-meta">${metaParts.join("")}</div>` : ""}
-              ${noteMatched && !isOpen ? `<div class="matched-note-snippet"><b>Note match:</b> ${highlightText(f.Note, highlightTokens)}</div>` : ""}
+              ${noteMatched && !isOpen ? `<div class="matched-note-snippet"><b>Note match:</b> ${highlightText(f.Note, highlightTokens, wholeWord)}</div>` : ""}
             </td>
           `;
           tr.onclick = () => {
@@ -1225,7 +1560,7 @@
               : "";
             dtr.innerHTML = `
               <td colspan="2">
-                ${f.Note ? `<div class="detail-note">${highlightText(f.Note, highlightTokens)}</div>` : `<div class="detail-note" style="color:var(--muted);">No row note yet.</div>`}
+                ${f.Note ? `<div class="detail-note">${highlightText(f.Note, highlightTokens, wholeWord)}</div>` : `<div class="detail-note" style="color:var(--muted);">No row note yet.</div>`}
                 <div class="detail-meta">
                   <span>File: ${escapeHtml(f._file || "Unknown")}</span>
                   <button class="small edit-row-btn">Edit Value / Note</button>
@@ -1243,6 +1578,22 @@
 
         card.appendChild(table);
         container.appendChild(card);
+      }
+
+      if (scored.length > visibleScored.length) {
+        const remaining = scored.length - visibleScored.length;
+        const moreWrap = document.createElement("div");
+        moreWrap.style.cssText = "text-align:center; margin:16px 0 8px;";
+        const moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "primary";
+        moreBtn.textContent = `Load ${Math.min(PAGE_SIZE, remaining)} more (${remaining} remaining)`;
+        moreBtn.onclick = () => {
+          state.renderLimit += PAGE_SIZE;
+          renderResults();
+        };
+        moreWrap.appendChild(moreBtn);
+        container.appendChild(moreWrap);
       }
     }
 
@@ -1558,6 +1909,174 @@
       finally { btn.disabled = false; }
     };
 
+    function updateMatchModeUI() {
+      const isWord = state.matchMode === "word";
+      $("matchModeBtn").textContent = isWord ? "Word" : "Partial";
+      $("matchModeBtn").classList.toggle("active", isWord);
+    }
+
+    $("matchModeBtn").onclick = () => {
+      state.matchMode = state.matchMode === "word" ? "partial" : "word";
+      localStorage.setItem("fs_match_mode", state.matchMode);
+      updateMatchModeUI();
+      renderResults();
+    };
+
+    function openAcronymsListModal() {
+      const scopes = Array.from(new Set(state.acronyms.map((a) => a.scope).filter(Boolean))).sort();
+      const sel = $("acScopeFilter");
+      sel.innerHTML = `<option value="">All Scopes</option><option value="__GLOBAL__">Global Only</option>` +
+        scopes.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      $("acSearchInput").value = "";
+      renderAcronymsList();
+      $("acronymsListModal").classList.add("open");
+      setTimeout(() => $("acSearchInput").focus(), 40);
+    }
+
+    function renderAcronymsList() {
+      const q = $("acSearchInput").value.trim().toLowerCase();
+      const scopeVal = $("acScopeFilter").value;
+      const filtered = state.acronyms
+        .filter((a) => {
+          if (scopeVal === "__GLOBAL__" && a.scope) return false;
+          if (scopeVal && scopeVal !== "__GLOBAL__" && a.scope !== scopeVal) return false;
+          if (!q) return true;
+          return (
+            a.code.toLowerCase().includes(q) ||
+            a.expansion.toLowerCase().includes(q) ||
+            a.scope.toLowerCase().includes(q)
+          );
+        })
+        .sort((a, b) => a.code.localeCompare(b.code));
+
+      $("acListCount").textContent = String(filtered.length);
+      const tbody = $("acListBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--muted); padding:20px;">No matching abbreviations found.</td></tr>`;
+        return;
+      }
+
+      const tokens = q ? q.split(/\s+/).filter((t) => t.length >= 1) : [];
+      tbody.innerHTML = "";
+      for (const a of filtered) {
+        const tr = document.createElement("tr");
+        tr.title = `Search facts for "${a.code}"`;
+        tr.innerHTML = `
+          <td class="ac-code">${highlightText(a.code, tokens, false)}</td>
+          <td>${highlightText(a.expansion, tokens, false)}</td>
+          <td class="ac-scope">${escapeHtml(a.scope || "Global")}</td>
+        `;
+        tr.onclick = () => {
+          $("acronymsListModal").classList.remove("open");
+          state.query = a.code;
+          $("searchInput").value = a.code;
+          renderResults();
+          toast(`Searching "${a.code}"`);
+        };
+        tbody.appendChild(tr);
+      }
+    }
+
+    $("acronymsBtn").onclick = openAcronymsListModal;
+    $("acListClose").onclick = () => $("acronymsListModal").classList.remove("open");
+    $("acListAddBtn").onclick = () => {
+      $("acronymsListModal").classList.remove("open");
+      $("acCode").value = "";
+      $("acExp").value = "";
+      $("acScope").value = state.sel.L1 || "";
+      $("acronymModal").classList.add("open");
+    };
+    $("acSearchInput").addEventListener("input", renderAcronymsList);
+    $("acScopeFilter").addEventListener("change", renderAcronymsList);
+
+    function openAliasesListModal() {
+      $("alSearchInput").value = "";
+      renderAliasesList();
+      $("aliasesListModal").classList.add("open");
+      setTimeout(() => $("alSearchInput").focus(), 40);
+    }
+
+    function renderAliasesList() {
+      const q = $("alSearchInput").value.trim().toLowerCase();
+      const filtered = state.aliases.filter((g) => {
+        if (!q) return true;
+        return g.raw.toLowerCase().includes(q) || g.scope.toLowerCase().includes(q);
+      });
+      $("alListCount").textContent = String(filtered.length);
+      const tbody = $("alListBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="2" style="text-align:center; color:var(--muted); padding:20px;">No aliases added yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = "";
+      for (const g of filtered) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(g.terms.join(", "))}</td>
+          <td class="ac-scope">${escapeHtml(g.scope || "Global")}</td>
+        `;
+        tr.onclick = () => openAliasEditModal(g);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function openAliasEditModal(existing = null) {
+      state.editingAlias = existing;
+      $("aliasesListModal").classList.remove("open");
+      $("alEditTitle").textContent = existing ? "Edit Alias Group" : "Add Alias Group";
+      $("alTerms").value = existing ? existing.terms.join(", ") : "";
+      $("alScope").value = existing ? existing.scope : (state.sel.L1 || "");
+      $("alDeleteBtn").style.display = existing ? "inline-block" : "none";
+      $("aliasEditModal").classList.add("open");
+    }
+
+    $("aliasesBtn").onclick = openAliasesListModal;
+    $("alListClose").onclick = () => $("aliasesListModal").classList.remove("open");
+    $("alListAddBtn").onclick = () => openAliasEditModal(null);
+    $("alSearchInput").addEventListener("input", renderAliasesList);
+    $("alCancel").onclick = () => $("aliasEditModal").classList.remove("open");
+
+    $("alSave").onclick = async () => {
+      const raw = $("alTerms").value.trim();
+      const parts = raw.split(",").map((t) => t.trim()).filter(Boolean);
+      if (parts.length < 2) {
+        toast("Enter at least 2 comma-separated terms");
+        return;
+      }
+      const btn = $("alSave");
+      btn.disabled = true;
+      try {
+        await postAction({
+          action: "upsert_alias",
+          Group_Terms: parts.join(", "),
+          Scope_L1: $("alScope").value.trim(),
+          oldTerms: state.editingAlias ? state.editingAlias.raw : "",
+          oldScope: state.editingAlias ? state.editingAlias.scope : ""
+        });
+        $("aliasEditModal").classList.remove("open");
+        toast("Alias group saved");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    $("alDeleteBtn").onclick = async () => {
+      if (!state.editingAlias) return;
+      const btn = $("alDeleteBtn");
+      btn.disabled = true;
+      try {
+        await postAction({
+          action: "delete_alias",
+          Group_Terms: state.editingAlias.raw,
+          Scope_L1: state.editingAlias.scope
+        });
+        $("aliasEditModal").classList.remove("open");
+        toast("Alias group deleted");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
     // Init
     (async function init() {
       const savedTheme = localStorage.getItem("fs_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -1566,6 +2085,7 @@
       const savedCollapsed = localStorage.getItem("fs_sidebar_collapsed");
       const defaultCollapsed = savedCollapsed !== null ? savedCollapsed === "1" : window.innerWidth <= 768;
       setSidebarCollapsed(defaultCollapsed);
+      updateMatchModeUI();
 
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
