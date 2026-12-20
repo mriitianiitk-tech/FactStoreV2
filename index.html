@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Fact Store</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --accent-text: #0369a1;
+      --note-bg: #fffbeb;
+      --note-border: #fde68a;
+      --note-text: #92400e;
+      --mark-bg: #fef08a;
+      --mark-text: #713f12;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --radius: 12px;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #263245;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-text: #7dd3fc;
+      --note-bg: rgba(245, 158, 11, 0.12);
+      --note-border: rgba(245, 158, 11, 0.35);
+      --note-text: #fcd34d;
+      --mark-bg: rgba(250, 204, 21, 0.3);
+      --mark-text: #fef08a;
+      --danger: #f87171;
+      --ok: #4ade80;
+      --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px 10px;
+      box-shadow: var(--shadow);
+    }
+    .header-inner, main {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+    .status-pill {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .status-pill.ready { color: var(--ok); border-color: rgba(22, 163, 74, 0.35); }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    [data-theme="dark"] button.primary { color: #0b1120; font-weight: 600; }
+    button.small { padding: 3px 8px; font-size: 0.74rem; }
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-alt);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 8px 4px 12px;
+    }
+    .search-wrap:focus-within { border-color: var(--accent); background: var(--surface); }
+    .search-wrap input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.96rem;
+      padding: 6px 0;
+      min-width: 0;
+    }
+    .mode-btn {
+      font-size: 0.72rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .mode-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+    .pills-section {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pill-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .pill-row::-webkit-scrollbar { display: none; }
+    .pill-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      min-width: 22px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    [data-theme="dark"] .pill.active { color: #0b1120; font-weight: 600; }
+
+    main { padding: 14px 16px 64px; }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .branch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .branch-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .breadcrumb {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .breadcrumb span.sep { color: var(--muted); font-weight: 400; }
+    .branch-note-box {
+      background: var(--note-bg);
+      border-bottom: 1px solid var(--note-border);
+      color: var(--note-text);
+      padding: 8px 14px;
+      font-size: 0.82rem;
+    }
+    .branch-note-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+    }
+    .branch-note-box summary::-webkit-details-marker { display: none; }
+    .branch-note-body { margin-top: 6px; white-space: pre-wrap; }
+    .branch-note-src { font-size: 0.72rem; opacity: 0.8; margin-top: 4px; }
+
+    table.fact-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    table.fact-table th {
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    table.fact-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      font-size: 0.9rem;
+    }
+    table.fact-table tr:last-child td { border-bottom: none; }
+    tr.fact-row { cursor: pointer; transition: background 0.1s; }
+    tr.fact-row:hover { background: var(--surface-alt); }
+    td.attr-col { width: 44%; font-weight: 500; }
+    td.val-col { width: 56%; font-weight: 600; }
+    .row-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: 6px;
+      vertical-align: middle;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .badge.date { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+    .badge.note-ind { background: var(--note-bg); color: var(--note-text); border-color: var(--note-border); }
+    .matched-note-snippet {
+      margin-top: 5px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--note-bg);
+      border: 1px solid var(--note-border);
+      color: var(--note-text);
+      font-size: 0.78rem;
+      font-weight: 400;
+    }
+    tr.detail-row td {
+      background: var(--surface-alt);
+      padding: 10px 14px 12px;
+      font-size: 0.84rem;
+    }
+    .detail-note {
+      white-space: pre-wrap;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+    .detail-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .history-box {
+      margin-top: 8px;
+      border-top: 1px dashed var(--border);
+      padding-top: 8px;
+    }
+    .history-title { font-size: 0.74rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.8rem;
+      padding: 3px 0;
+      border-bottom: 1px dotted var(--border);
+    }
+    .history-item:last-child { border-bottom: none; }
+    mark {
+      background: var(--mark-bg);
+      color: var(--mark-text);
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 1rem; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.76rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.88rem;
+    }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; }
+    @media (max-width: 600px) {
+      td.attr-col { width: 46%; }
+      td.val-col { width: 54%; }
+      table.fact-table td { padding: 9px 10px; font-size: 0.86rem; }
+      .field-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>Fact Store</span>
+          <span id="semStatus" class="status-pill" title="In-browser semantic search status">Lexical 0ms</span>
+        </div>
+        <div class="actions">
+          <button id="addFactBtn" class="primary">+ Add Fact</button>
+          <button id="syncBtn">Sync</button>
+          <button id="settingsBtn">Settings</button>
+          <button id="themeBtn" title="Toggle Dark/Light">Theme</button>
+        </div>
+      </div>
+      <div class="search-wrap">
+        <input id="searchInput" type="search" placeholder="Spotlight search facts, tags, acronyms, or MSOP notes... (/)" autocomplete="off" />
+        <button id="modeBtn" class="mode-btn active" title="Toggle Hybrid Semantic vs Exact search">Hybrid</button>
+      </div>
+      <div id="pillsContainer" class="pills-section"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="meta-bar">
+      <span id="countInfo">Loading cached facts...</span>
+      <span id="syncInfo"></span>
+    </div>
+    <div id="resultsContainer"></div>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Sync & Backend Settings</h3>
+      <div class="field">
+        <label>Google Apps Script Web App URL (/exec)</label>
+        <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="field">
+        <label>Personal PIN</label>
+        <input id="cfgPin" type="password" placeholder="Enter your SECRET_PIN" />
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button id="enableAiBtn" type="button">Load Semantic AI (~22 MB)</button>
+        <button id="addAcronymOpenBtn" type="button">+ Add Acronym</button>
+      </div>
+      <div class="modal-actions">
+        <button id="cfgCancel" type="button">Cancel</button>
+        <button id="cfgSave" class="primary" type="button">Save & Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Fact Modal -->
+  <div id="addFactModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Quick Add Fact (saves to QuickNotes.csv)</h3>
+      <div class="field-grid">
+        <div class="field"><label>L1 (Class) *</label><input id="afL1" list="dlL1" placeholder="e.g. WAG-9" /></div>
+        <div class="field"><label>L2</label><input id="afL2" list="dlL2" placeholder="e.g. Specs" /></div>
+        <div class="field"><label>L3</label><input id="afL3" list="dlL3" placeholder="e.g. Dimensions & Weight" /></div>
+        <div class="field"><label>L4</label><input id="afL4" list="dlL4" placeholder="Optional" /></div>
+      </div>
+      <div class="field"><label>Attribute *</label><input id="afAttr" placeholder="e.g. Total area" /></div>
+      <div class="field"><label>Value *</label><input id="afVal" placeholder="e.g. 300 acres" /></div>
+      <div class="field"><label>As Of (blank for Static, YYYY-MM-DD for Dynamic)</label><input id="afAsOf" placeholder="2026-12-19" /></div>
+      <div class="field"><label>Row Note / Condition (optional)</label><textarea id="afNote" rows="2" placeholder="Conditions, exceptions, or source ref..."></textarea></div>
+      <datalist id="dlL1"></datalist><datalist id="dlL2"></datalist><datalist id="dlL3"></datalist><datalist id="dlL4"></datalist>
+      <div class="modal-actions">
+        <button id="afCancel" type="button">Cancel</button>
+        <button id="afSave" class="primary" type="button">Save Fact</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Row Modal -->
+  <div id="editRowModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit Fact Value / Row Note</h3>
+      <div id="erPath" style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;"></div>
+      <div class="field"><label>Value</label><input id="erVal" /></div>
+      <div class="field"><label>Row Note / Condition</label><textarea id="erNote" rows="4"></textarea></div>
+      <div class="modal-actions">
+        <button id="erCancel" type="button">Cancel</button>
+        <button id="erSave" class="primary" type="button">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Branch Note Modal -->
+  <div id="branchNoteModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Branch Note & Conditions</h3>
+      <div id="bnPath" style="font-size:0.78rem; color:var(--muted); margin-bottom:10px;"></div>
+      <div class="field"><label>Branch Note (applies to all rows in this branch)</label><textarea id="bnText" rows="4"></textarea></div>
+      <div class="field"><label>Source Reference</label><input id="bnSource" placeholder="e.g. MSOP 2018 Part A Note 2" /></div>
+      <div class="modal-actions">
+        <button id="bnCancel" type="button">Cancel</button>
+        <button id="bnSave" class="primary" type="button">Save Branch Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Acronym Modal -->
+  <div id="acronymModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Add / Update Acronym</h3>
+      <div class="field"><label>Code (e.g. VCB, HOG, MCDO)</label><input id="acCode" placeholder="VCB" /></div>
+      <div class="field"><label>Expansion</label><input id="acExp" placeholder="Vacuum Circuit Breaker" /></div>
+      <div class="field"><label>Scope L1 (optional — leave blank for Global)</label><input id="acScope" list="dlL1" placeholder="e.g. BLW, WAG-9, MSOP 2018" /></div>
+      <div class="modal-actions">
+        <button id="acCancel" type="button">Cancel</button>
+        <button id="acSave" class="primary" type="button">Save Acronym</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    // =========================================================================
+    // HARDCODE YOUR APPS SCRIPT WEB APP URL HERE (optional, editable in Settings)
+    // =========================================================================
+    const DEFAULT_API_URL = "";
+
+    // IndexedDB Helper
+    const DB_NAME = "FactStoreV2DB";
+    const DB_VER = 1;
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VER);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+          if (!db.objectStoreNames.contains("embeddings")) db.createObjectStore("embeddings");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function idbGet(store, key) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(store, "readonly");
+        const r = tx.objectStore(store).get(key);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function idbSet(store, key, val) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).put(val, key);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+
+    // App State
+    const state = {
+      apiUrl: localStorage.getItem("fs_api_url") || DEFAULT_API_URL,
+      pin: localStorage.getItem("fs_pin") || "",
+      taxonomy: [],
+      branchNotes: [],
+      branchNotesMap: new Map(),
+      acronyms: [],
+      rawFacts: [],
+      groupedFacts: [], // deduplicated & timeline-grouped active rows
+      files: [],
+      syncedAt: null,
+      sel: { L1: "", L2: "", L3: "", L4: "" },
+      query: "",
+      hybridMode: true,
+      expandedRows: new Set(),
+      embedder: null,
+      embeddings: new Map(), // hash -> Float32Array
+      aiState: "idle", // idle | loading | indexing | ready | error
+      editingRow: null,
+      editingBranch: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function branchKey(l1, l2, l3, l4) {
+      return [l1, l2, l3, l4].map((x) => String(x || "").trim().toLowerCase()).join("|");
+    }
+
+    function rowHash(f) {
+      return `${f.L1}|${f.L2}|${f.L3}|${f.L4}|${f.Attribute}|${f.Value}|${f.As_Of}|${f.Note}`;
+    }
+
+    function expandAcronyms(text, scopeL1 = "") {
+      let out = String(text || "");
+      const scopeLow = String(scopeL1 || "").trim().toLowerCase();
+      const extras = new Set();
+      for (const a of state.acronyms) {
+        if (!a.code || !a.expansion) continue;
+        if (scopeLow && a.scope && a.scope.toLowerCase() !== scopeLow) continue;
+        const rx = new RegExp(`\\b${a.code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+        if (rx.test(out)) extras.add(a.expansion);
+      }
+      return extras.size ? `${out} ${Array.from(extras).join(" ")}` : out;
+    }
+
+    function processPayload(data) {
+      state.taxonomy = data.taxonomy || [];
+      state.branchNotes = data.branchNotes || [];
+      state.files = data.files || [];
+      state.syncedAt = data.syncedAt || null;
+
+      state.acronyms = [];
+      for (const a of (data.acronyms || [])) {
+        if (a.Code && a.Expansion) {
+          state.acronyms.push({
+            code: String(a.Code).trim(),
+            expansion: String(a.Expansion).trim(),
+            scope: String(a.Scope_L1 || "").trim()
+          });
+        }
+      }
+
+      state.branchNotesMap = new Map();
+      for (const bn of state.branchNotes) {
+        const k = branchKey(bn.L1, bn.L2, bn.L3, bn.L4);
+        if (bn.Branch_Note) state.branchNotesMap.set(k, bn);
+      }
+
+      state.rawFacts = data.facts || [];
+
+      // Group by (L1, L2, L3, L4, Attribute), dedupe identical As_Of (newest file wins), sort timeline desc
+      const groups = new Map();
+      for (const r of state.rawFacts) {
+        const gk = [r.L1, r.L2, r.L3, r.L4, r.Attribute].map((x) => String(x || "").trim().toLowerCase()).join("|");
+        if (!groups.has(gk)) groups.set(gk, new Map());
+        const byDate = groups.get(gk);
+        const dk = String(r.As_Of || "").trim();
+        const existing = byDate.get(dk);
+        if (!existing || String(r._fileUpdated || "") >= String(existing._fileUpdated || "")) {
+          byDate.set(dk, r);
+        }
+      }
+
+      const grouped = [];
+      for (const [gk, byDate] of groups.entries()) {
+        const versions = Array.from(byDate.values()).sort((a, b) => String(b.As_Of || "").localeCompare(String(a.As_Of || "")));
+        const active = { ...versions[0] };
+        active._id = gk;
+        active._history = versions.slice(1);
+        active._branchKey = branchKey(active.L1, active.L2, active.L3, active.L4);
+        active._hash = rowHash(active);
+        const bn = state.branchNotesMap.get(active._branchKey);
+        active._branchNote = bn ? bn.Branch_Note : "";
+        active._searchBase = `${active.L1} ${active.L2} ${active.L3} ${active.L4} ${active.Attribute} ${active.Value} ${active.Note} ${active._branchNote}`.toLowerCase();
+        active._searchExpanded = expandAcronyms(active._searchBase, active.L1).toLowerCase();
+        grouped.push(active);
+      }
+
+      state.groupedFacts = grouped;
+      populateDatalists();
+      renderPills();
+      renderResults();
+      updateSyncMeta();
+    }
+
+    function populateDatalists() {
+      const sets = { L1: new Set(), L2: new Set(), L3: new Set(), L4: new Set() };
+      for (const t of state.taxonomy) {
+        if (t.L1) sets.L1.add(t.L1);
+        if (t.L2) sets.L2.add(t.L2);
+        if (t.L3) sets.L3.add(t.L3);
+        if (t.L4) sets.L4.add(t.L4);
+      }
+      for (const f of state.groupedFacts) {
+        if (f.L1) sets.L1.add(f.L1);
+        if (f.L2) sets.L2.add(f.L2);
+        if (f.L3) sets.L3.add(f.L3);
+        if (f.L4) sets.L4.add(f.L4);
+      }
+      for (const lvl of ["L1", "L2", "L3", "L4"]) {
+        const dl = $("dl" + lvl);
+        dl.innerHTML = Array.from(sets[lvl]).sort().map((v) => `<option value="${escapeHtml(v)}"></option>`).join("");
+      }
+    }
+
+    function updateSyncMeta() {
+      $("syncInfo").textContent = state.syncedAt
+        ? `Synced ${new Date(state.syncedAt).toLocaleString()} · ${state.files.length} file(s)`
+        : "Not synced yet";
+    }
+
+    function renderPills() {
+      const container = $("pillsContainer");
+      container.innerHTML = "";
+      const levels = ["L1", "L2", "L3", "L4"];
+      let pool = state.groupedFacts;
+
+      for (let i = 0; i < levels.length; i++) {
+        const lvl = levels[i];
+        const vals = Array.from(new Set(pool.map((f) => f[lvl]).filter(Boolean))).sort();
+        if (vals.length === 0) break;
+
+        const row = document.createElement("div");
+        row.className = "pill-row";
+        row.innerHTML = `<span class="pill-label">${lvl}</span>`;
+
+        const allBtn = document.createElement("button");
+        allBtn.className = `pill ${state.sel[lvl] === "" ? "active" : ""}`;
+        allBtn.textContent = "All";
+        allBtn.onclick = () => {
+          for (let j = i; j < levels.length; j++) state.sel[levels[j]] = "";
+          renderPills();
+          renderResults();
+        };
+        row.appendChild(allBtn);
+
+        for (const v of vals) {
+          const btn = document.createElement("button");
+          btn.className = `pill ${state.sel[lvl] === v ? "active" : ""}`;
+          btn.textContent = v;
+          btn.onclick = () => {
+            state.sel[lvl] = state.sel[lvl] === v ? "" : v;
+            for (let j = i + 1; j < levels.length; j++) state.sel[levels[j]] = "";
+            renderPills();
+            renderResults();
+          };
+          row.appendChild(btn);
+        }
+        container.appendChild(row);
+
+        if (!state.sel[lvl]) break;
+        pool = pool.filter((f) => f[lvl] === state.sel[lvl]);
+      }
+    }
+
+    function highlightText(text, tokens) {
+      let html = escapeHtml(text);
+      if (!tokens.length) return html;
+      const escaped = tokens.filter((t) => t.length >= 2).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      if (!escaped.length) return html;
+      const rx = new RegExp(`(${escaped.join("|")})`, "gi");
+      return html.replace(rx, "<mark>$1</mark>");
+    }
+
+    function cosineSim(a, b) {
+      let dot = 0;
+      for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+      return dot; // normalized vectors
+    }
+
+    let queryVecCache = { q: "", vec: null };
+
+    async function renderResults() {
+      const container = $("resultsContainer");
+      let list = state.groupedFacts;
+
+      for (const lvl of ["L1", "L2", "L3", "L4"]) {
+        if (state.sel[lvl]) list = list.filter((f) => f[lvl] === state.sel[lvl]);
+      }
+
+      const rawQ = state.query.trim();
+      const expandedQ = rawQ ? expandAcronyms(rawQ, state.sel.L1).toLowerCase() : "";
+      const rawTokens = rawQ ? rawQ.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const expTokens = expandedQ ? Array.from(new Set(expandedQ.split(/\s+/).filter((t) => t.length >= 2))) : [];
+
+      let scored = [];
+      if (!rawQ) {
+        scored = list.map((f) => ({ f, score: 1, noteMatched: false, branchNoteMatched: false }));
+      } else {
+        let qVec = null;
+        if (state.hybridMode && state.embedder && state.aiState === "ready") {
+          if (queryVecCache.q === expandedQ) {
+            qVec = queryVecCache.vec;
+          } else {
+            try {
+              const out = await state.embedder(expandedQ, { pooling: "mean", normalize: true });
+              qVec = out.data;
+              queryVecCache = { q: expandedQ, vec: qVec };
+            } catch (e) { console.warn("Query embed error", e); }
+          }
+        }
+
+        for (const f of list) {
+          let lex = 0;
+          const attrLow = f.Attribute.toLowerCase();
+          const valLow = f.Value.toLowerCase();
+          const noteLow = f.Note.toLowerCase();
+          const bnLow = f._branchNote.toLowerCase();
+
+          let matchedRaw = 0;
+          for (const t of rawTokens) {
+            if (f._searchExpanded.includes(t)) matchedRaw++;
+          }
+          const allRawMatch = matchedRaw === rawTokens.length;
+
+          if (attrLow.includes(rawQ.toLowerCase())) lex += 1.0;
+          else if (valLow.includes(rawQ.toLowerCase())) lex += 0.9;
+          else if (allRawMatch) lex += 0.75;
+          else if (matchedRaw > 0) lex += 0.4 * (matchedRaw / rawTokens.length);
+          else {
+            // Check acronym-expanded token overlap
+            let expHits = 0;
+            for (const t of expTokens) {
+              if (f._searchExpanded.includes(t)) expHits++;
+            }
+            if (expHits > 0) lex += 0.55 * (expHits / expTokens.length);
+          }
+
+          let sem = 0;
+          if (qVec && state.embeddings.has(f._hash)) {
+            sem = cosineSim(qVec, state.embeddings.get(f._hash));
+          }
+
+          const finalScore = state.hybridMode && qVec ? (lex * 0.65 + Math.max(0, sem) * 0.65) : lex;
+          const threshold = state.hybridMode && qVec ? 0.34 : 0.25;
+
+          if (finalScore >= threshold) {
+            const noteMatched = Boolean(f.Note && rawTokens.some((t) => t.length >= 2 && noteLow.includes(t)));
+            const branchNoteMatched = Boolean(f._branchNote && rawTokens.some((t) => t.length >= 2 && bnLow.includes(t)));
+            scored.push({ f, score: finalScore, noteMatched, branchNoteMatched });
+          }
+        }
+        scored.sort((a, b) => b.score - a.score);
+      }
+
+      $("countInfo").textContent = `${scored.length} fact${scored.length === 1 ? "" : "s"}${rawQ ? ` matching "${rawQ}"` : ""}`;
+
+      if (scored.length === 0) {
+        container.innerHTML = state.groupedFacts.length === 0
+          ? `<div class="empty-state"><strong>No facts cached yet.</strong><br/>Tap <b>Settings</b> to enter your Google Apps Script URL & PIN, then tap <b>Sync</b>.</div>`
+          : `<div class="empty-state">No matching facts found. Try clearing a tag filter or switching search mode.</div>`;
+        return;
+      }
+
+      // Group displayed rows by branch (preserving top relevance order when searching)
+      const branchGroups = new Map();
+      for (const item of scored) {
+        const bk = item.f._branchKey;
+        if (!branchGroups.has(bk)) {
+          branchGroups.set(bk, {
+            L1: item.f.L1, L2: item.f.L2, L3: item.f.L3, L4: item.f.L4,
+            branchKey: bk,
+            branchNoteObj: state.branchNotesMap.get(bk) || null,
+            branchNoteMatched: item.branchNoteMatched,
+            items: []
+          });
+        }
+        if (item.branchNoteMatched) branchGroups.get(bk).branchNoteMatched = true;
+        branchGroups.get(bk).items.push(item);
+      }
+
+      container.innerHTML = "";
+      for (const grp of branchGroups.values()) {
+        const card = document.createElement("section");
+        card.className = "branch-card";
+
+        const pathParts = [grp.L1, grp.L2, grp.L3, grp.L4].filter(Boolean);
+        const header = document.createElement("div");
+        header.className = "branch-header";
+        header.innerHTML = `
+          <div class="breadcrumb">${pathParts.map((p) => escapeHtml(p)).join('<span class="sep">›</span>')}</div>
+          <button class="small edit-bn-btn">${grp.branchNoteObj ? "Edit Branch Note" : "+ Branch Note"}</button>
+        `;
+        header.querySelector(".edit-bn-btn").onclick = () => openBranchNoteModal(grp);
+        card.appendChild(header);
+
+        if (grp.branchNoteObj && grp.branchNoteObj.Branch_Note) {
+          const det = document.createElement("details");
+          det.className = "branch-note-box";
+          if (grp.branchNoteMatched) det.open = true;
+          det.innerHTML = `
+            <summary>
+              <span>Conditions &amp; Branch Note${grp.branchNoteMatched ? " (Matched in search)" : ""}</span>
+              <span style="font-size:0.72rem; opacity:0.75;">Tap to toggle</span>
+            </summary>
+            <div class="branch-note-body">${highlightText(grp.branchNoteObj.Branch_Note, rawTokens)}</div>
+            ${grp.branchNoteObj.Source ? `<div class="branch-note-src">Source: ${escapeHtml(grp.branchNoteObj.Source)} ${grp.branchNoteObj.Updated_At ? `(${escapeHtml(grp.branchNoteObj.Updated_At)})` : ""}</div>` : ""}
+          `;
+          card.appendChild(det);
+        }
+
+        const table = document.createElement("table");
+        table.className = "fact-table";
+        table.innerHTML = `<thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody></tbody>`;
+        const tbody = table.querySelector("tbody");
+
+        for (const { f, noteMatched } of grp.items) {
+          const tr = document.createElement("tr");
+          tr.className = "fact-row";
+          const isOpen = state.expandedRows.has(f._id);
+
+          const badges = [];
+          if (f.As_Of) badges.push(`<span class="badge date">${escapeHtml(f.As_Of)}</span>`);
+          if (f._history.length > 0) badges.push(`<span class="badge">History (${f._history.length + 1})</span>`);
+          if (f.Note) badges.push(`<span class="badge note-ind" title="Has row note">i</span>`);
+
+          tr.innerHTML = `
+            <td class="attr-col">${highlightText(f.Attribute, rawTokens)}</td>
+            <td class="val-col">
+              <span>${highlightText(f.Value, rawTokens)}</span>
+              ${badges.length ? `<span class="row-badges">${badges.join("")}</span>` : ""}
+              ${noteMatched && !isOpen ? `<div class="matched-note-snippet"><b>Note match:</b> ${highlightText(f.Note, rawTokens)}</div>` : ""}
+            </td>
+          `;
+          tr.onclick = () => {
+            if (state.expandedRows.has(f._id)) state.expandedRows.delete(f._id);
+            else state.expandedRows.add(f._id);
+            renderResults();
+          };
+          tbody.appendChild(tr);
+
+          if (isOpen) {
+            const dtr = document.createElement("tr");
+            dtr.className = "detail-row";
+            const histHtml = f._history.length
+              ? `<div class="history-box">
+                   <div class="history-title">Previous Values (Timeline)</div>
+                   ${f._history.map((h) => `<div class="history-item"><span>${escapeHtml(h.As_Of || "Undated")}</span><b>${escapeHtml(h.Value)}</b></div>`).join("")}
+                 </div>`
+              : "";
+            dtr.innerHTML = `
+              <td colspan="2">
+                ${f.Note ? `<div class="detail-note">${highlightText(f.Note, rawTokens)}</div>` : `<div class="detail-note" style="color:var(--muted);">No row note yet.</div>`}
+                <div class="detail-meta">
+                  <span>File: ${escapeHtml(f._file || "Unknown")}</span>
+                  <button class="small edit-row-btn">Edit Value / Note</button>
+                </div>
+                ${histHtml}
+              </td>
+            `;
+            dtr.querySelector(".edit-row-btn").onclick = (ev) => {
+              ev.stopPropagation();
+              openEditRowModal(f);
+            };
+            tbody.appendChild(dtr);
+          }
+        }
+
+        card.appendChild(table);
+        container.appendChild(card);
+      }
+    }
+
+    // Sync from Google Apps Script
+    async function syncFromBackend() {
+      if (!state.apiUrl || !state.pin) {
+        openSettings();
+        toast("Enter your Apps Script URL and PIN first");
+        return;
+      }
+      const btn = $("syncBtn");
+      btn.disabled = true;
+      btn.textContent = "Syncing...";
+      try {
+        const sep = state.apiUrl.includes("?") ? "&" : "?";
+        const res = await fetch(`${state.apiUrl}${sep}pin=${encodeURIComponent(state.pin)}`);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Sync failed");
+        await idbSet("meta", "payload", data);
+        processPayload(data);
+        toast(`Synced ${data.facts.length} rows from ${data.files.length} file(s)`);
+        if (state.embedder) indexEmbeddingsInBackground();
+      } catch (err) {
+        toast("Sync error: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sync";
+      }
+    }
+
+    async function postAction(payload) {
+      if (!state.apiUrl || !state.pin) throw new Error("Configure Apps Script URL & PIN first");
+      const res = await fetch(state.apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...payload, pin: state.pin }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Action failed");
+      return data;
+    }
+
+    // In-Browser Semantic AI (Transformers.js + IndexedDB Vector Cache)
+    async function loadSemanticEngine() {
+      if (state.aiState === "loading" || state.aiState === "indexing") return;
+      const pill = $("semStatus");
+      state.aiState = "loading";
+      pill.textContent = "Loading AI...";
+      pill.classList.remove("ready");
+      try {
+        const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
+        env.allowLocalModels = false;
+        state.embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { quantized: true });
+        localStorage.setItem("fs_ai_enabled", "1");
+        await indexEmbeddingsInBackground();
+      } catch (err) {
+        console.error(err);
+        state.aiState = "error";
+        pill.textContent = "AI Offline";
+        toast("Semantic AI failed to load (lexical search still works)");
+      }
+    }
+
+    async function indexEmbeddingsInBackground() {
+      if (!state.embedder) return;
+      const pill = $("semStatus");
+      state.aiState = "indexing";
+      const missing = [];
+
+      for (const f of state.groupedFacts) {
+        if (state.embeddings.has(f._hash)) continue;
+        const cached = await idbGet("embeddings", f._hash);
+        if (cached) {
+          state.embeddings.set(f._hash, new Float32Array(cached));
+        } else {
+          missing.push(f);
+        }
+      }
+
+      if (missing.length > 0) {
+        for (let i = 0; i < missing.length; i++) {
+          pill.textContent = `Indexing ${i + 1}/${missing.length}`;
+          const f = missing[i];
+          const text = expandAcronyms(`${f.L1} ${f.L2} ${f.L3} ${f.L4}: ${f.Attribute} = ${f.Value}. ${f.Note} ${f._branchNote}`, f.L1);
+          const out = await state.embedder(text, { pooling: "mean", normalize: true });
+          const vec = new Float32Array(out.data);
+          state.embeddings.set(f._hash, vec);
+          await idbSet("embeddings", f._hash, Array.from(vec));
+        }
+      }
+
+      state.aiState = "ready";
+      pill.textContent = "Semantic Ready";
+      pill.classList.add("ready");
+      if (state.query.trim()) renderResults();
+    }
+
+    // Modals
+    function openSettings() {
+      $("cfgUrl").value = state.apiUrl;
+      $("cfgPin").value = state.pin;
+      $("settingsModal").classList.add("open");
+    }
+    function openEditRowModal(f) {
+      state.editingRow = f;
+      $("erPath").textContent = [f.L1, f.L2, f.L3, f.L4, f.Attribute].filter(Boolean).join(" › ");
+      $("erVal").value = f.Value;
+      $("erNote").value = f.Note;
+      $("editRowModal").classList.add("open");
+    }
+    function openBranchNoteModal(grp) {
+      state.editingBranch = grp;
+      $("bnPath").textContent = [grp.L1, grp.L2, grp.L3, grp.L4].filter(Boolean).join(" › ");
+      $("bnText").value = grp.branchNoteObj ? grp.branchNoteObj.Branch_Note : "";
+      $("bnSource").value = grp.branchNoteObj ? grp.branchNoteObj.Source : "";
+      $("branchNoteModal").classList.add("open");
+    }
+
+    // Event Listeners
+    $("searchInput").addEventListener("input", (e) => {
+      state.query = e.target.value;
+      renderResults();
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+        e.preventDefault();
+        $("searchInput").focus();
+      }
+    });
+    $("modeBtn").onclick = () => {
+      state.hybridMode = !state.hybridMode;
+      $("modeBtn").textContent = state.hybridMode ? "Hybrid" : "Exact";
+      $("modeBtn").classList.toggle("active", state.hybridMode);
+      if (state.hybridMode && state.aiState === "idle") loadSemanticEngine();
+      renderResults();
+    };
+    $("syncBtn").onclick = syncFromBackend;
+    $("settingsBtn").onclick = openSettings;
+    $("cfgCancel").onclick = () => $("settingsModal").classList.remove("open");
+    $("cfgSave").onclick = () => {
+      state.apiUrl = $("cfgUrl").value.trim();
+      state.pin = $("cfgPin").value.trim();
+      localStorage.setItem("fs_api_url", state.apiUrl);
+      localStorage.setItem("fs_pin", state.pin);
+      $("settingsModal").classList.remove("open");
+      syncFromBackend();
+    };
+    $("enableAiBtn").onclick = () => {
+      $("settingsModal").classList.remove("open");
+      loadSemanticEngine();
+    };
+    $("themeBtn").onclick = () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("fs_theme", next);
+    };
+
+    $("addFactBtn").onclick = () => {
+      $("afL1").value = state.sel.L1 || "";
+      $("afL2").value = state.sel.L2 || "";
+      $("afL3").value = state.sel.L3 || "";
+      $("afL4").value = state.sel.L4 || "";
+      $("afAttr").value = "";
+      $("afVal").value = "";
+      $("afAsOf").value = "";
+      $("afNote").value = "";
+      $("addFactModal").classList.add("open");
+    };
+    $("afCancel").onclick = () => $("addFactModal").classList.remove("open");
+    $("afSave").onclick = async () => {
+      const btn = $("afSave");
+      btn.disabled = true;
+      try {
+        await postAction({
+          action: "add_fact",
+          fact: {
+            L1: $("afL1").value, L2: $("afL2").value, L3: $("afL3").value, L4: $("afL4").value,
+            Attribute: $("afAttr").value, Value: $("afVal").value, As_Of: $("afAsOf").value, Note: $("afNote").value
+          }
+        });
+        $("addFactModal").classList.remove("open");
+        toast("Saved to QuickNotes.csv");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    $("erCancel").onclick = () => $("editRowModal").classList.remove("open");
+    $("erSave").onclick = async () => {
+      const f = state.editingRow;
+      if (!f) return;
+      const btn = $("erSave");
+      btn.disabled = true;
+      try {
+        await postAction({
+          action: "update_row_note",
+          fileId: f._fileId,
+          match: { L1: f.L1, L2: f.L2, L3: f.L3, L4: f.L4, Attribute: f.Attribute, As_Of: f.As_Of },
+          value: $("erVal").value,
+          note: $("erNote").value
+        });
+        $("editRowModal").classList.remove("open");
+        toast("Row updated");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    $("bnCancel").onclick = () => $("branchNoteModal").classList.remove("open");
+    $("bnSave").onclick = async () => {
+      const g = state.editingBranch;
+      if (!g) return;
+      const btn = $("bnSave");
+      btn.disabled = true;
+      try {
+        await postAction({
+          action: "upsert_branch_note",
+          L1: g.L1, L2: g.L2, L3: g.L3, L4: g.L4,
+          Branch_Note: $("bnText").value,
+          Source: $("bnSource").value
+        });
+        $("branchNoteModal").classList.remove("open");
+        toast("Branch note saved");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    $("addAcronymOpenBtn").onclick = () => {
+      $("settingsModal").classList.remove("open");
+      $("acCode").value = "";
+      $("acExp").value = "";
+      $("acScope").value = state.sel.L1 || "";
+      $("acronymModal").classList.add("open");
+    };
+    $("acCancel").onclick = () => $("acronymModal").classList.remove("open");
+    $("acSave").onclick = async () => {
+      const btn = $("acSave");
+      btn.disabled = true;
+      try {
+        await postAction({ action: "upsert_acronym", Code: $("acCode").value, Expansion: $("acExp").value, Scope_L1: $("acScope").value });
+        $("acronymModal").classList.remove("open");
+        toast("Acronym saved");
+        await syncFromBackend();
+      } catch (e) { toast("Error: " + e.message); }
+      finally { btn.disabled = false; }
+    };
+
+    // Init
+    (async function init() {
+      const savedTheme = localStorage.getItem("fs_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", savedTheme);
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+
+      const cached = await idbGet("meta", "payload");
+      if (cached && cached.facts) {
+        processPayload(cached);
+      } else {
+        renderResults();
+      }
+
+      if (localStorage.getItem("fs_ai_enabled") === "1") {
+        loadSemanticEngine();
+      }
+    })();
+  </script>
+</body>
+</html>

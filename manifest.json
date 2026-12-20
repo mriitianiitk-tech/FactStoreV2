@@ -1,0 +1,17 @@
+{
+  "name": "Fact Store",
+  "short_name": "Fact Store",
+  "description": "0 ms Spotlight & Semantic Fact Store backed by Google Drive CSVs and Google Sheets",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
