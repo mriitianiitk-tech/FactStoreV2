@@ -1,4 +1,4 @@
-const CACHE_NAME = "fact-store-v2-shell-6";
+const CACHE_NAME = "fact-store-v2-shell-8";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

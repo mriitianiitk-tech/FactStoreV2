@@ -253,6 +253,41 @@
       border-color: var(--accent);
     }
     [data-theme="dark"] .pill.active { color: #0b1120; font-weight: 600; }
+    .pill.excluded {
+      background: rgba(220, 38, 38, 0.12);
+      color: var(--danger);
+      border-color: var(--danger);
+      text-decoration: line-through;
+    }
+    .filter-mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      margin-bottom: 12px;
+      padding: 3px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    .filter-mode-toggle button {
+      border: none;
+      background: transparent;
+      padding: 4px 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border-radius: 6px;
+      color: var(--muted);
+    }
+    .filter-mode-toggle button.active-include {
+      background: var(--surface);
+      color: var(--accent-text);
+      box-shadow: var(--shadow);
+    }
+    .filter-mode-toggle button.active-exclude {
+      background: var(--surface);
+      color: var(--danger);
+      box-shadow: var(--shadow);
+    }
 
     main { padding: 14px 16px 64px; }
     .meta-bar {
@@ -555,6 +590,10 @@
         <span>Filters</span>
         <button id="clearFiltersBtn" class="sidebar-clear" type="button" style="display:none;">Clear</button>
       </div>
+      <div class="filter-mode-toggle" role="group" aria-label="Filter mode">
+        <button id="filterModeInclude" class="active-include" type="button">Include</button>
+        <button id="filterModeExclude" type="button">Exclude</button>
+      </div>
       <div id="pillsContainer" class="pills-section"></div>
     </aside>
     <main>
@@ -715,6 +754,8 @@
       files: [],
       syncedAt: null,
       sel: { L1: "", L2: "", L3: "", L4: "" },
+      excl: { L1: new Set(), L2: new Set(), L3: new Set(), L4: new Set() },
+      filterMode: "include", // include | exclude
       query: "",
       searchMode: "hybrid", // hybrid | semantic | exact
       semThresholdPct: Number(localStorage.getItem("fs_sem_threshold") ?? 35),
@@ -858,9 +899,13 @@
     }
 
     function updateFilterToggleLabel() {
-      const activeCount = ["L1", "L2", "L3", "L4"].filter((l) => state.sel[l]).length;
-      $("sidebarToggle").textContent = activeCount ? `Filters (${activeCount})` : "Filters";
-      $("clearFiltersBtn").style.display = activeCount ? "inline-block" : "none";
+      const incCount = ["L1", "L2", "L3", "L4"].filter((l) => state.sel[l]).length;
+      const excCount = ["L1", "L2", "L3", "L4"].reduce((sum, l) => sum + state.excl[l].size, 0);
+      const total = incCount + excCount;
+      $("sidebarToggle").textContent = total ? `Filters (${total})` : "Filters";
+      $("clearFiltersBtn").style.display = total ? "inline-block" : "none";
+      $("filterModeInclude").classList.toggle("active-include", state.filterMode === "include");
+      $("filterModeExclude").classList.toggle("active-exclude", state.filterMode === "exclude");
     }
 
     function renderPills() {
@@ -871,7 +916,10 @@
 
       for (let i = 0; i < levels.length; i++) {
         const lvl = levels[i];
-        const vals = Array.from(new Set(pool.map((f) => f[lvl]).filter(Boolean))).sort();
+        const vals = Array.from(new Set([
+          ...pool.map((f) => f[lvl]).filter(Boolean),
+          ...Array.from(state.excl[lvl])
+        ])).sort();
         if (vals.length === 0) break;
 
         const grp = document.createElement("div");
@@ -882,22 +930,47 @@
         row.className = "pill-row";
 
         const allBtn = document.createElement("button");
-        allBtn.className = `pill ${state.sel[lvl] === "" ? "active" : ""}`;
-        allBtn.textContent = "All";
-        allBtn.onclick = () => {
-          for (let j = i; j < levels.length; j++) state.sel[levels[j]] = "";
-          renderPills();
-          renderResults();
-        };
+        if (state.filterMode === "exclude") {
+          allBtn.className = `pill ${state.excl[lvl].size === 0 ? "active" : ""}`;
+          allBtn.textContent = "None";
+          allBtn.title = `Clear excluded ${lvl} values`;
+          allBtn.onclick = () => {
+            state.excl[lvl].clear();
+            renderPills();
+            renderResults();
+          };
+        } else {
+          allBtn.className = `pill ${state.sel[lvl] === "" ? "active" : ""}`;
+          allBtn.textContent = "All";
+          allBtn.onclick = () => {
+            for (let j = i; j < levels.length; j++) state.sel[levels[j]] = "";
+            renderPills();
+            renderResults();
+          };
+        }
         row.appendChild(allBtn);
 
         for (const v of vals) {
           const btn = document.createElement("button");
-          btn.className = `pill ${state.sel[lvl] === v ? "active" : ""}`;
+          const isSelected = state.sel[lvl] === v;
+          const isExcluded = state.excl[lvl].has(v);
+          btn.className = `pill${isExcluded ? " excluded" : isSelected ? " active" : ""}`;
           btn.textContent = v;
           btn.onclick = () => {
-            state.sel[lvl] = state.sel[lvl] === v ? "" : v;
-            for (let j = i + 1; j < levels.length; j++) state.sel[levels[j]] = "";
+            if (state.filterMode === "exclude") {
+              if (state.excl[lvl].has(v)) {
+                state.excl[lvl].delete(v);
+              } else {
+                state.excl[lvl].add(v);
+                if (state.sel[lvl] === v) {
+                  for (let j = i; j < levels.length; j++) state.sel[levels[j]] = "";
+                }
+              }
+            } else {
+              state.excl[lvl].delete(v);
+              state.sel[lvl] = state.sel[lvl] === v ? "" : v;
+              for (let j = i + 1; j < levels.length; j++) state.sel[levels[j]] = "";
+            }
             renderPills();
             renderResults();
           };
@@ -949,6 +1022,7 @@
 
       for (const lvl of ["L1", "L2", "L3", "L4"]) {
         if (state.sel[lvl]) list = list.filter((f) => f[lvl] === state.sel[lvl]);
+        if (state.excl[lvl].size > 0) list = list.filter((f) => !state.excl[lvl].has(f[lvl]));
       }
 
       const rawQ = state.query.trim();
@@ -1221,14 +1295,21 @@
       try {
         const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
         env.allowLocalModels = false;
+        env.useBrowserCache = true;
+        if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+          env.backends.onnx.wasm.numThreads = 1;
+          env.backends.onnx.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/";
+        }
         state.embedder = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { quantized: true });
         localStorage.setItem("fs_ai_enabled", "1");
         await indexEmbeddingsInBackground();
       } catch (err) {
-        console.error(err);
+        const detail = err && err.message ? err.message : String(err);
+        console.error("Semantic AI load error:", err);
         state.aiState = "error";
         pill.textContent = "AI Offline";
-        toast("Semantic AI failed to load (lexical search still works)");
+        pill.title = `Semantic AI error: ${detail}`;
+        toast(`Semantic AI failed: ${detail.slice(0, 120)}`);
       }
     }
 
@@ -1334,8 +1415,17 @@
       setSidebarCollapsed(!$("appShell").classList.contains("sidebar-collapsed"));
     };
     $("sidebarBackdrop").onclick = () => setSidebarCollapsed(true);
+    $("filterModeInclude").onclick = () => {
+      state.filterMode = "include";
+      renderPills();
+    };
+    $("filterModeExclude").onclick = () => {
+      state.filterMode = "exclude";
+      renderPills();
+    };
     $("clearFiltersBtn").onclick = () => {
       state.sel = { L1: "", L2: "", L3: "", L4: "" };
+      state.excl = { L1: new Set(), L2: new Set(), L3: new Set(), L4: new Set() };
       renderPills();
       renderResults();
     };
