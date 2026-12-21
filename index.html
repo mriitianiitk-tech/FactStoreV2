@@ -226,6 +226,42 @@
       color: var(--accent-text);
       border-color: var(--accent);
     }
+    .notebook-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .nb-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+    .nb-chip {
+      font-size: 0.76rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .nb-chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .nb-apply {
+      font-size: 0.74rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      font-weight: 600;
+    }
     .pills-section {
       display: flex;
       flex-direction: column;
@@ -749,6 +785,7 @@
         <button id="filterModeInclude" class="active-include" type="button">Include</button>
         <button id="filterModeExclude" type="button">Exclude</button>
       </div>
+      <div id="notebookBar" class="notebook-bar"></div>
       <div id="pillsContainer" class="pills-section"></div>
       <div class="sidebar-tools">
         <div class="sidebar-tools-title">Tools</div>
@@ -1024,6 +1061,9 @@
       rawFacts: [],
       groupedFacts: [], // deduplicated & timeline-grouped active rows
       files: [],
+      notebooks: [],
+      activeNotebooks: [],
+      selectedNotebooks: JSON.parse(localStorage.getItem("fs_notebooks") || '["notes"]'),
       syncedAt: null,
       sel: { L1: "", L2: "", L3: "", L4: "" },
       excl: { L1: new Set(), L2: new Set(), L3: new Set(), L4: new Set() },
@@ -1090,10 +1130,59 @@
       return extras.size ? `${out} ${Array.from(extras).join(" ")}` : out;
     }
 
+    function renderNotebookBar() {
+      const bar = $("notebookBar");
+      if (!bar) return;
+      if (!state.notebooks.length) {
+        bar.innerHTML = "";
+        return;
+      }
+      const activeKey = [...state.activeNotebooks].sort().join(",");
+      const selKey = [...state.selectedNotebooks].sort().join(",");
+      const dirty = activeKey !== selKey;
+
+      bar.innerHTML =
+        `<span class="nb-label">Notebooks:</span>` +
+        state.notebooks.map((nb) => {
+          const on = state.selectedNotebooks.includes(nb);
+          return `<button type="button" class="nb-chip ${on ? "active" : ""}" data-nb="${escapeHtml(nb)}">${on ? "✓ " : ""}${escapeHtml(nb)}</button>`;
+        }).join("") +
+        (dirty ? `<button type="button" id="nbApplyBtn" class="nb-apply">Load Selected</button>` : "");
+
+      bar.querySelectorAll(".nb-chip").forEach((btn) => {
+        btn.onclick = () => {
+          const nb = btn.dataset.nb;
+          const idx = state.selectedNotebooks.indexOf(nb);
+          if (idx >= 0) {
+            if (state.selectedNotebooks.length === 1) {
+              toast("Keep at least 1 notebook selected");
+              return;
+            }
+            state.selectedNotebooks.splice(idx, 1);
+          } else {
+            state.selectedNotebooks.push(nb);
+          }
+          localStorage.setItem("fs_notebooks", JSON.stringify(state.selectedNotebooks));
+          renderNotebookBar();
+        };
+      });
+
+      const applyBtn = $("nbApplyBtn");
+      if (applyBtn) applyBtn.onclick = () => $("syncBtn").click();
+    }
+
     function processPayload(data) {
       state.taxonomy = data.taxonomy || [];
       state.branchNotes = data.branchNotes || [];
       state.files = data.files || [];
+      state.notebooks = data.notebooks || [];
+      state.activeNotebooks = data.activeNotebooks || ["notes"];
+      if (state.notebooks.length) {
+        const valid = state.selectedNotebooks.filter((n) => state.notebooks.includes(n));
+        state.selectedNotebooks = valid.length ? valid : [state.notebooks[0]];
+        localStorage.setItem("fs_notebooks", JSON.stringify(state.selectedNotebooks));
+      }
+      renderNotebookBar();
       state.syncedAt = data.syncedAt || null;
 
       state.acronyms = [];
@@ -1735,7 +1824,8 @@
       btn.textContent = "Syncing...";
       try {
         const sep = state.apiUrl.includes("?") ? "&" : "?";
-        const res = await fetch(`${state.apiUrl}${sep}pin=${encodeURIComponent(state.pin)}`);
+        const nbParam = encodeURIComponent((state.selectedNotebooks || ["notes"]).join(","));
+        const res = await fetch(`${state.apiUrl}${sep}pin=${encodeURIComponent(state.pin)}&notebooks=${nbParam}`);
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Sync failed");
         await idbSet("meta", "payload", data);

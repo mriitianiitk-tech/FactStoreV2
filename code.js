@@ -15,6 +15,7 @@
 
 const MASTER_SHEET_ID = "1EgHl5CoYOpuVfatRcN7_zd_isG5e6m_ToZNzLwXWbP0";
 const NOTES_FOLDER_ID = "1mrkoExK2ia-aHvkC65_FouqLvbQhRTr0";
+const FACTS_STORE_FOLDER_ID = "14bxnd6pbmkeo5ejbwI2g99jMs1Hy1i3_";
 const SECRET_PIN = "CHANGE_ME_1234"; // <-- Change this before deploying!
 
 function jsonResponse(obj) {
@@ -34,16 +35,29 @@ function doGet(e) {
       return jsonResponse({ ok: false, error: "Invalid PIN" });
     }
 
+    const allNotebooks = listNotebooks();
+    const rawParam = e && e.parameter && e.parameter.notebooks ? String(e.parameter.notebooks).trim() : "";
+    const requested = rawParam
+      ? rawParam.split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean)
+      : ["notes"];
+
+    const selectedFolders = allNotebooks.filter(function (nb) {
+      return requested.indexOf(nb.name.toLowerCase()) !== -1;
+    });
+    const foldersToRead = selectedFolders.length ? selectedFolders : allNotebooks.slice(0, 1);
+
     const ss = SpreadsheetApp.openById(MASTER_SHEET_ID);
     const taxonomy = readSheetObjects(ss, "Taxonomy");
     const branchNotes = readSheetObjects(ss, "BranchNotes");
     const acronyms = readSheetObjects(ss, "Acronyms");
     const aliases = readAliases_(ss);
-    const csvResult = readAllNotesFiles();
+    const csvResult = readAllNotesFiles(foldersToRead);
 
     return jsonResponse({
       ok: true,
       syncedAt: new Date().toISOString(),
+      notebooks: allNotebooks.map(function (n) { return n.name; }),
+      activeNotebooks: foldersToRead.map(function (n) { return n.name; }),
       taxonomy: taxonomy,
       branchNotes: branchNotes,
       acronyms: acronyms,
@@ -111,67 +125,94 @@ function readSheetObjects(ss, tabName) {
   return out;
 }
 
-function readAllNotesFiles() {
-  const folder = DriveApp.getFolderById(NOTES_FOLDER_ID);
-  const filesIter = folder.getFiles();
+function listNotebooks() {
+  const root = DriveApp.getFolderById(FACTS_STORE_FOLDER_ID);
+  const iter = root.getFolders();
+  const list = [];
+  while (iter.hasNext()) {
+    const f = iter.next();
+    if (f.isTrashed()) continue;
+    list.push({ id: f.getId(), name: f.getName() });
+  }
+  // Keep "notes" first, then alphabetical
+  list.sort(function (a, b) {
+    if (a.name.toLowerCase() === "notes") return -1;
+    if (b.name.toLowerCase() === "notes") return 1;
+    return a.name.localeCompare(b.name);
+  });
+  return list;
+}
+
+function readAllNotesFiles(foldersToRead) {
+  const targets = (foldersToRead && foldersToRead.length)
+    ? foldersToRead
+    : [{ id: NOTES_FOLDER_ID, name: "notes" }];
+
   const facts = [];
   const files = [];
 
-  while (filesIter.hasNext()) {
-    const file = filesIter.next();
-    if (file.isTrashed()) continue;
-    const name = file.getName();
-    const mime = file.getMimeType();
-    const updated = file.getLastUpdated().toISOString();
-    let rows = null;
+  for (let t = 0; t < targets.length; t++) {
+    const nbName = targets[t].name;
+    const folder = DriveApp.getFolderById(targets[t].id);
+    const filesIter = folder.getFiles();
 
-    if (mime === MimeType.GOOGLE_SHEETS) {
-      const s = SpreadsheetApp.openById(file.getId()).getSheets()[0];
-      if (s) rows = s.getDataRange().getDisplayValues();
-    } else if (name.toLowerCase().endsWith(".csv") || mime === "text/csv" || mime === "text/plain") {
-      const content = file.getBlob().getDataAsString("UTF-8");
-      if (content && content.trim()) {
-        rows = Utilities.parseCsv(content);
+    while (filesIter.hasNext()) {
+      const file = filesIter.next();
+      if (file.isTrashed()) continue;
+      const name = file.getName();
+      const mime = file.getMimeType();
+      const updated = file.getLastUpdated().toISOString();
+      let rows = null;
+
+      if (mime === MimeType.GOOGLE_SHEETS) {
+        const s = SpreadsheetApp.openById(file.getId()).getSheets()[0];
+        if (s) rows = s.getDataRange().getDisplayValues();
+      } else if (name.toLowerCase().endsWith(".csv") || mime === "text/csv" || mime === "text/plain") {
+        const content = file.getBlob().getDataAsString("UTF-8");
+        if (content && content.trim()) {
+          rows = Utilities.parseCsv(content);
+        }
       }
+
+      if (!rows || rows.length < 2) continue;
+
+      const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+      const idx = {
+        l1: headers.indexOf("l1"),
+        l2: headers.indexOf("l2"),
+        l3: headers.indexOf("l3"),
+        l4: headers.indexOf("l4"),
+        attribute: headers.indexOf("attribute"),
+        value: headers.indexOf("value"),
+        as_of: headers.indexOf("as_of"),
+        note: headers.indexOf("note")
+      };
+      if (idx.l1 === -1 || idx.attribute === -1 || idx.value === -1) continue;
+
+      let count = 0;
+      for (let r = 1; r < rows.length; r++) {
+        const row = rows[r];
+        const attr = String(row[idx.attribute] || "").trim();
+        const val = String(row[idx.value] || "").trim();
+        if (!attr && !val) continue;
+        facts.push({
+          L1: String(row[idx.l1] || "").trim(),
+          L2: idx.l2 >= 0 ? String(row[idx.l2] || "").trim() : "",
+          L3: idx.l3 >= 0 ? String(row[idx.l3] || "").trim() : "",
+          L4: idx.l4 >= 0 ? String(row[idx.l4] || "").trim() : "",
+          Attribute: attr,
+          Value: val,
+          As_Of: idx.as_of >= 0 ? String(row[idx.as_of] || "").trim() : "",
+          Note: idx.note >= 0 ? String(row[idx.note] || "").trim() : "",
+          _notebook: nbName,
+          _file: name,
+          _fileId: file.getId(),
+          _fileUpdated: updated
+        });
+        count++;
+      }
+      files.push({ id: file.getId(), name: name, notebook: nbName, updated: updated, rows: count });
     }
-
-    if (!rows || rows.length < 2) continue;
-
-    const headers = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
-    const idx = {
-      l1: headers.indexOf("l1"),
-      l2: headers.indexOf("l2"),
-      l3: headers.indexOf("l3"),
-      l4: headers.indexOf("l4"),
-      attribute: headers.indexOf("attribute"),
-      value: headers.indexOf("value"),
-      as_of: headers.indexOf("as_of"),
-      note: headers.indexOf("note")
-    };
-    if (idx.l1 === -1 || idx.attribute === -1 || idx.value === -1) continue;
-
-    let count = 0;
-    for (let r = 1; r < rows.length; r++) {
-      const row = rows[r];
-      const attr = String(row[idx.attribute] || "").trim();
-      const val = String(row[idx.value] || "").trim();
-      if (!attr && !val) continue;
-      facts.push({
-        L1: String(row[idx.l1] || "").trim(),
-        L2: idx.l2 >= 0 ? String(row[idx.l2] || "").trim() : "",
-        L3: idx.l3 >= 0 ? String(row[idx.l3] || "").trim() : "",
-        L4: idx.l4 >= 0 ? String(row[idx.l4] || "").trim() : "",
-        Attribute: attr,
-        Value: val,
-        As_Of: idx.as_of >= 0 ? String(row[idx.as_of] || "").trim() : "",
-        Note: idx.note >= 0 ? String(row[idx.note] || "").trim() : "",
-        _file: name,
-        _fileId: file.getId(),
-        _fileUpdated: updated
-      });
-      count++;
-    }
-    files.push({ id: file.getId(), name: name, updated: updated, rows: count });
   }
 
   return { facts: facts, files: files };
